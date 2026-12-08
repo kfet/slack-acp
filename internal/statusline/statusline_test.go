@@ -138,7 +138,7 @@ func TestThinkingCarriesModel(t *testing.T) {
 }
 
 func TestSpinnerWithProviderEmoji(t *testing.T) {
-	got := Spinner(Status{ProviderEmoji: "🌐"}, ".")
+	got := Spinner(Status{ProviderEmoji: "🌐"}, ".", "")
 	if got != "> _🌐 • Thinking._" {
 		t.Fatalf("got %q", got)
 	}
@@ -146,22 +146,34 @@ func TestSpinnerWithProviderEmoji(t *testing.T) {
 
 // TestSpinnerCarriesModel pins the live frame's model identity segment.
 func TestSpinnerCarriesModel(t *testing.T) {
-	got := Spinner(Status{ProviderEmoji: "🌐", Model: "gpt-5-codex", Mood: "steady", Plan: "2/5"}, "..")
+	got := Spinner(Status{ProviderEmoji: "🌐", Model: "gpt-5-codex", Mood: "steady", Plan: "2/5"}, "..", "")
 	if got != "> _🌐 gpt-5-codex • steady • 2/5 • Thinking.._" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestSpinnerCustomDots(t *testing.T) {
-	got := Spinner(Status{Mood: "steady"}, "..")
+	got := Spinner(Status{Mood: "steady"}, "..", "")
 	if got != "> _steady • Thinking.._" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestSpinnerEmptyDotsDefault(t *testing.T) {
-	got := Spinner(Status{}, "")
+	got := Spinner(Status{}, "", "")
 	if got != "> _Thinking…_" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestSpinnerNotice(t *testing.T) {
+	got := Spinner(Status{}, ".", "  retrying\n provider  ")
+	if want := "> _Thinking._\n> _retrying provider_"; got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	long := strings.Repeat("é", 200)
+	got = Spinner(Status{}, ".", long)
+	if want := "> _Thinking._\n> _" + strings.Repeat("é", 160) + "…_"; got != want {
 		t.Fatalf("got %q", got)
 	}
 }

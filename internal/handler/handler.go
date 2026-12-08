@@ -109,6 +109,10 @@ const defaultBranchesPerMinute = 10
 type Handler struct {
 	cfg Config
 
+	// dms records the DM channel ids seen, so an out-of-band post
+	// (PostTo) knows not to @-mention the one human in a DM.
+	dms sync.Map
+
 	// convo is acp-kit's shared conversation core. It owns the chat
 	// commands (`!model`, `!new`, `!stop`, `!status`, … — answered by the
 	// relay, never sent to the agent, so they work even when the model
@@ -196,6 +200,9 @@ func (h *Handler) Handle(ctx context.Context, ev slackproto.Event) {
 	key, text, ok := h.admit(ev, &rec, nil)
 	if !ok {
 		return
+	}
+	if ev.IsDM {
+		h.dms.Store(ev.ChannelID, struct{}{})
 	}
 	// Relay commands are answered here and never reach the agent;
 	// anything else starts a turn, superseding the thread's running one
@@ -529,6 +536,21 @@ func (h *Handler) run(ctx context.Context, ev slackproto.Event, key router.ConvK
 	addressed := ev.IsDM || ev.IsMention || ev.SelfDrive
 	abstaining := h.cfg.Ambient && h.cfg.SilentSentinel != "" && !addressed
 
+	// Login preflight: before a NEW session is created, ask the agent
+	// (ACP auth/status) whether anyone is signed in. If not, offer the
+	// login instead of creating a session and failing the prompt. It
+	// runs before the placeholder, so the offer is the only post. Only
+	// at session creation — each check is an agent round trip.
+	// Skipped on an abstainable ambient turn, which must post nothing.
+	if _, _, live := h.cfg.Router.Live(key); !live && !abstaining {
+		if msg, need := h.convo.Broker().LoginNeeded(ctx); need {
+			if err := stream.Append(ctx, toMrkdwn(msg)); err != nil {
+				return err
+			}
+			return stream.Close(ctx, "")
+		}
+	}
+
 	var sink client.SessionUpdateSink = baseSink
 	var abstainSinkPtr *abstainSink
 	if abstaining {
@@ -751,7 +773,7 @@ func spinnerWithTick(ctx context.Context, s *slackproto.PostStreamer, sink *stre
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			frame := statusline.Spinner(sink.Status(), frames[i%len(frames)])
+			frame := statusline.Spinner(sink.Status(), frames[i%len(frames)], sink.Notice())
 			alive, _ := s.UpdatePlaceholder(context.Background(), frame)
 			if !alive {
 				return

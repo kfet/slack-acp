@@ -197,6 +197,11 @@ one-line "owner-only" refusal and the message never reaches the agent
 past v0.15.0 if you use `!login`. Conversation commands (`!model`,
 `!branch`, …) are not gated.
 
+When the agent supports ACP `auth/status`, a thread's first message (the
+one that would create its agent session) is checked first: if nobody is
+signed in, the relay replies with the login offer instead of prompting.
+`!status` then also shows who is signed in.
+
 ### Catch-up after a disconnect
 
 On every Socket Mode connect the relay reads the history it missed and

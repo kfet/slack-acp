@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- acp-kit v0.50.0 → v0.54.1; `github.com/coder/acp-go-sdk` v0.13.5 → v0.20.0. `_meta` is now raw JSON (`acp.Meta`); the status-line parser gets it through a small adapter.
+- Login (kit v0.52.4–v0.53.0): the relay now gives the command broker an out-of-band poster, so a login that finishes in the background (device code, a browser on the agent host) is announced in the thread ("Signed in to …"). Whether a message during a pending login is a paste is decided by the agent (`_meta.auth.classify`), not the relay.
+
+### Added
+- Login preflight: before a thread gets a new agent session, the relay asks the agent (ACP `auth/status`) whether anyone is signed in. If not, it replies with the login offer instead of creating a session and failing the prompt. Checked at session creation only, not per message, and never on an ambient turn that may stay silent. Agents without `auth/status` are unaffected.
+- `!status` shows a "signed in" line when the agent supports `auth/status`.
+- Agent notices — acp-kit's provider-retry / compaction notices and stable ACP session notices — are shown as a second italic line under the "Thinking…" placeholder. They never enter the answer. Before, the turn-liveness wrapper hid the sink's notice handler, so every notice was dropped (fixed in acp-kit v0.54.1).
+
+### Not adopted
+- kit v0.51.0–v0.52.0 `schedule` budget changes: this relay has no scheduler (`!schedule` is not wired).
+
 ## [0.20.2] - 2026-11-12
 
 ### Changed

@@ -102,7 +102,7 @@ func Footer(s Status) string {
 // users see immediate liveness in Slack. Once mood/plan land, callers
 // can re-render with the updated Status.
 func Thinking(s Status) string {
-	return Spinner(s, "…")
+	return Spinner(s, "…", "")
 }
 
 // Spinner renders a single live thinking frame. dots is the current
@@ -114,11 +114,27 @@ func Thinking(s Status) string {
 // live indicator names the model servicing the turn just as the final
 // footer does. The frame keeps its blockquote+italic form — it is a
 // transient placeholder that must read as chrome, not as the answer.
-func Spinner(s Status, dots string) string {
+func Spinner(s Status, dots string, notice string) string {
 	if dots == "" {
 		dots = "…"
 	}
 	parts := kit.Segments(s)
 	parts = append(parts, "Thinking"+dots)
-	return "> _" + strings.Join(parts, " • ") + "_"
+	out := "> _" + strings.Join(parts, " • ") + "_"
+	if notice = noticeLine(notice); notice != "" {
+		out += "\n> _" + notice + "_"
+	}
+	return out
+}
+
+// noticeLine flattens an agent notice to one line capped at 160 runes,
+// never splitting a code point. Provider error bodies are long and the placeholder
+// is one line of a phone screen.
+func noticeLine(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	const maxRunes = 160
+	if r := []rune(s); len(r) > maxRunes {
+		s = string(r[:maxRunes]) + "…"
+	}
+	return s
 }

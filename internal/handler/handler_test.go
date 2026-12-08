@@ -57,6 +57,16 @@ type fakeAgent struct {
 	leafFn func(sid acp.SessionId, blocks []acp.ContentBlock) string
 	// redirects records each login redirect URL submitted.
 	redirects []string
+	// auth, when set, is the ACP auth/status the agent reports.
+	auth *client.AuthStatus
+}
+
+func (f *fakeAgent) SupportsAuthStatus() bool { return f.auth != nil }
+
+func (f *fakeAgent) AuthStatus(context.Context) (client.AuthStatus, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return *f.auth, nil
 }
 
 func (f *fakeAgent) CurrentModel(sid acp.SessionId) (string, bool) {
@@ -486,9 +496,9 @@ func TestHandleAppendsStatusFooter(t *testing.T) {
 		// first chunk. A prepended header could never have shown these.
 		fa.emit(sid, acp.SessionNotification{
 			SessionId: sid,
-			Meta: map[string]any{
+			Meta: testMeta(map[string]any{
 				statusline.ExtensionID: map[string]any{"mood": "steady", "plan": "2/5"},
-			},
+			}),
 		})
 		return acp.StopReasonEndTurn, nil
 	}
@@ -527,9 +537,9 @@ func TestHandleNoStatusFooterOnErrorTurn(t *testing.T) {
 		})
 		fa.emit(sid, acp.SessionNotification{
 			SessionId: sid,
-			Meta: map[string]any{
+			Meta: testMeta(map[string]any{
 				statusline.ExtensionID: map[string]any{"mood": "steady", "plan": "2/5"},
-			},
+			}),
 		})
 		return "", errors.New("boom")
 	}
@@ -594,9 +604,9 @@ func TestHandleNoStatusFooterOnContentlessTurn(t *testing.T) {
 		// Status but no content at all.
 		fa.emit(sid, acp.SessionNotification{
 			SessionId: sid,
-			Meta: map[string]any{
+			Meta: testMeta(map[string]any{
 				statusline.ExtensionID: map[string]any{"mood": "steady", "plan": "2/5"},
-			},
+			}),
 		})
 		return acp.StopReasonEndTurn, nil
 	}
@@ -795,9 +805,9 @@ func TestSpinnerTicksAndSelfDisarms(t *testing.T) {
 	}
 	sink := newStreamingSink(stream, false)
 	_ = sink.OnUpdate(context.Background(), acp.SessionNotification{
-		Meta: map[string]any{
+		Meta: testMeta(map[string]any{
 			statusline.ExtensionID: map[string]any{"mood": "steady"},
-		},
+		}),
 	})
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1191,9 +1201,9 @@ func TestAbstainDivergedTurnStillSigned(t *testing.T) {
 		}
 		fa.emit(sid, acp.SessionNotification{
 			SessionId: sid,
-			Meta: map[string]any{
+			Meta: testMeta(map[string]any{
 				statusline.ExtensionID: map[string]any{"mood": "engaged", "plan": "4/7"},
-			},
+			}),
 		})
 		return acp.StopReasonEndTurn, nil
 	}

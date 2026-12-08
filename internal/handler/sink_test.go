@@ -8,6 +8,7 @@ import (
 
 	acp "github.com/coder/acp-go-sdk"
 
+	"github.com/kfet/acp-kit/client"
 	"github.com/kfet/slack-acp/internal/slackproto"
 	"github.com/kfet/slack-acp/internal/statusline"
 )
@@ -100,7 +101,7 @@ func TestSinkToolCallUpdateSuppressed(t *testing.T) {
 	failed := acp.ToolCallStatus("failed")
 	for _, st := range []*acp.ToolCallStatus{nil, &completed, &failed} {
 		if err := sink.OnUpdate(context.Background(), acp.SessionNotification{
-			Update: acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{Status: st}},
+			Update: acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{Status: acp.PatchFromPtr(st)}},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -117,9 +118,9 @@ func TestSinkStatusGetter(t *testing.T) {
 	}
 	sink.SetModelInfo("🏛️", "opus-4.5")
 	_ = sink.OnUpdate(context.Background(), acp.SessionNotification{
-		Meta: map[string]any{
+		Meta: testMeta(map[string]any{
 			statusline.ExtensionID: map[string]any{"mood": "curious", "plan": "1/2"},
-		},
+		}),
 	})
 	got := sink.Status()
 	if got.ProviderEmoji != "🏛️" || got.Model != "opus-4.5" || got.Mood != "curious" || got.Plan != "1/2" {
@@ -135,9 +136,9 @@ func TestSinkStatusFooterAppendedOnce(t *testing.T) {
 	sink.stream.SetMinInterval(0)
 	sink.SetModelInfo("🏛️", "opus-4.5")
 	if err := sink.OnUpdate(context.Background(), acp.SessionNotification{
-		Meta: map[string]any{
+		Meta: testMeta(map[string]any{
 			statusline.ExtensionID: map[string]any{"mood": "steady", "plan": "3/8"},
-		},
+		}),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -196,9 +197,9 @@ func TestSinkStatusFooterUsesLatestSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = sink.OnUpdate(context.Background(), acp.SessionNotification{
-		Meta: map[string]any{
+		Meta: testMeta(map[string]any{
 			statusline.ExtensionID: map[string]any{"mood": "engaged", "plan": "4/7"},
-		},
+		}),
 	})
 	_ = sink.stream.Close(context.Background(), sink.maybeAppendFooter())
 	final := fs.bodies[len(fs.bodies)-1]
@@ -238,9 +239,9 @@ func TestSinkStatusFooterNotOnContentlessTurn(t *testing.T) {
 	sink, _ := newSinkAndCapture(t)
 	sink.SetModelInfo("🏛️", "opus-4.5")
 	_ = sink.OnUpdate(context.Background(), acp.SessionNotification{
-		Meta: map[string]any{
+		Meta: testMeta(map[string]any{
 			statusline.ExtensionID: map[string]any{"mood": "steady", "plan": "2/5"},
-		},
+		}),
 	})
 	if got := sink.maybeAppendFooter(); got != "" {
 		t.Fatalf("contentless turn must not be signed; got %q", got)
@@ -255,9 +256,9 @@ func TestSinkStatusFooterAfterThoughtOnly(t *testing.T) {
 	sink.stream.SetMinInterval(0)
 	sink.SetModelInfo("🏛️", "opus-4.5")
 	_ = sink.OnUpdate(context.Background(), acp.SessionNotification{
-		Meta: map[string]any{
+		Meta: testMeta(map[string]any{
 			statusline.ExtensionID: map[string]any{"mood": "curious"},
-		},
+		}),
 	})
 	_ = sink.OnUpdate(context.Background(), acp.SessionNotification{
 		Update: acp.SessionUpdate{
@@ -318,9 +319,9 @@ func TestSinkStatusFooterSurvivesLaterEdits(t *testing.T) {
 	sink.stream.SetMinInterval(0)
 	sink.SetModelInfo("🏛️", "opus-4.5")
 	_ = sink.OnUpdate(context.Background(), acp.SessionNotification{
-		Meta: map[string]any{
+		Meta: testMeta(map[string]any{
 			statusline.ExtensionID: map[string]any{"mood": "steady", "plan": "2/5"},
-		},
+		}),
 	})
 	_ = sink.OnUpdate(context.Background(), acp.SessionNotification{
 		Update: acp.SessionUpdate{
@@ -339,7 +340,7 @@ func TestSinkStatusFooterSurvivesLaterEdits(t *testing.T) {
 	// Everything that could still write after the turn ends must now be
 	// inert: a late spinner frame, a watchdog flush, a duplicate Close.
 	alive, err := sink.stream.UpdatePlaceholder(context.Background(),
-		statusline.Spinner(sink.Status(), "..."))
+		statusline.Spinner(sink.Status(), "...", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -680,5 +681,33 @@ func TestAbstainThoughtsDoNotBreakSentinel(t *testing.T) {
 	}
 	if fs.posts != 0 {
 		t.Fatalf("nothing should be posted; bodies=%q", fs.bodies)
+	}
+}
+
+// testMeta builds an acp.Meta from plain values for test fixtures.
+func testMeta(m map[string]any) acp.Meta {
+	meta, err := acp.NewMeta(m)
+	if err != nil {
+		panic(err)
+	}
+	return meta
+}
+
+func TestMetaMapNil(t *testing.T) {
+	if metaMap(nil) != nil {
+		t.Fatal("want nil")
+	}
+}
+
+func TestSinkNotice(t *testing.T) {
+	sink, _ := newSinkAndCapture(t)
+	ab := newAbstainSink(sink, "<<SILENT>>")
+	ctx := context.Background()
+	if err := ab.OnNotice(ctx, client.Notice{Text: "  "}); err != nil || sink.Notice() != "" {
+		t.Fatalf("blank notice must be dropped: %q %v", sink.Notice(), err)
+	}
+	n := client.Notice{Kind: client.NoticeKindSession, Level: "warning", Text: "Quota low — 10% left"}
+	if err := ab.OnNotice(ctx, n); err != nil || sink.Notice() != n.Text {
+		t.Fatalf("notice = %q %v", sink.Notice(), err)
 	}
 }

@@ -7,6 +7,7 @@ import (
 
 	acp "github.com/coder/acp-go-sdk"
 
+	"github.com/kfet/acp-kit/client"
 	kitlog "github.com/kfet/acp-kit/log"
 	"github.com/kfet/slack-acp/internal/slackproto"
 	"github.com/kfet/slack-acp/internal/statusline"
@@ -41,6 +42,12 @@ func (a *abstainSink) SetModelInfo(emoji, model string) {
 
 func (a *abstainSink) Status() statusline.Status {
 	return a.wrapped.Status()
+}
+
+// OnNotice forwards to the wrapped sink so notices show under the
+// placeholder on the abstain path too.
+func (a *abstainSink) OnNotice(ctx context.Context, n client.Notice) error {
+	return a.wrapped.OnNotice(ctx, n)
 }
 
 func (a *abstainSink) OnUpdate(ctx context.Context, n acp.SessionNotification) error {
@@ -149,7 +156,8 @@ type streamingSink struct {
 	// every spinner tick via Status().
 	statusMu      sync.Mutex
 	status        statusline.Status
-	footerEmitted bool // set once the status footer has been considered
+	footerEmitted bool   // set once the status footer has been considered
+	notice        string // latest agent notice this turn, shown under the spinner
 
 	// hideThinking suppresses agent_thought_chunk rendering (mirrors
 	// poe-acp hide_thinking). Set once at construction; read-only after.
@@ -184,6 +192,29 @@ func (s *streamingSink) Status() statusline.Status {
 	return s.status
 }
 
+// OnNotice implements client.NoticeSink. Kit notices (provider retries,
+// failed compaction) and stable ACP session notices (Kind
+// client.NoticeKindSession, "title — description") both land here. The
+// latest one rides under the "Thinking…" placeholder; it never enters
+// the answer body, and it disappears once the answer starts streaming.
+func (s *streamingSink) OnNotice(_ context.Context, n client.Notice) error {
+	if strings.TrimSpace(n.Text) == "" {
+		return nil
+	}
+	s.statusMu.Lock()
+	s.notice = n.Text
+	s.statusMu.Unlock()
+	return nil
+}
+
+// Notice snapshots the latest agent notice, read by the spinner each
+// tick. Empty when the agent has sent none this turn.
+func (s *streamingSink) Notice() string {
+	s.statusMu.Lock()
+	defer s.statusMu.Unlock()
+	return s.notice
+}
+
 func (s *streamingSink) OnUpdate(ctx context.Context, n acp.SessionNotification) error {
 	// Update the cached mood/plan whenever the agent ships one. The
 	// footer is rendered from this snapshot at the END of the turn, so
@@ -200,12 +231,25 @@ func (s *streamingSink) OnUpdate(ctx context.Context, n acp.SessionNotification)
 // cacheMeta parses any dev.acp-kit.status-line _meta on the
 // notification and stores the latest mood/plan under statusMu.
 func (s *streamingSink) cacheMeta(n acp.SessionNotification) {
-	if mood, plan, ok := statusline.ParseMeta(n.Meta); ok {
+	if mood, plan, ok := statusline.ParseMeta(metaMap(n.Meta)); ok {
 		s.statusMu.Lock()
 		s.status.Mood = mood
 		s.status.Plan = plan
 		s.statusMu.Unlock()
 	}
+}
+
+// metaMap adapts the SDK's raw-JSON _meta to the map[string]any that
+// statusline.ParseMeta takes; ParseMeta decodes json.RawMessage values.
+func metaMap(m acp.Meta) map[string]any {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
 }
 
 // renderChunk converts a session update into the Slack-bound text for

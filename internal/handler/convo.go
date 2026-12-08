@@ -32,8 +32,9 @@ func (h *Handler) newConvo() (*convo.Manager, error) {
 			NoProgressTimeout: h.cfg.NoProgressTimeout,
 			MaxTurnDuration:   h.cfg.TurnCeiling,
 		},
-		Sink:  convo.SinkFunc(h.reply),
-		Hooks: convo.Hooks{Resolve: resolveToken},
+		Sink:   convo.SinkFunc(h.reply),
+		Poster: h,
+		Hooks:  convo.Hooks{Resolve: resolveToken},
 		Run: func(ctx context.Context, _ *convo.Turn, in *convo.In, prompt string) error {
 			ev := in.Meta.(slackproto.Event)
 			return h.run(ctx, ev, h.keyOf(ev), prompt)
@@ -55,6 +56,25 @@ func (h *Handler) reply(ctx context.Context, in *convo.In, text string) error {
 	kitlog.Debugf("handler: command %q in %s: %s", in.Text, in.Conv, first)
 	stream := slackproto.NewPostStreamer(h.cfg.API, ev.ChannelID, ev.ThreadTS)
 	stream.SetAddressee(h.addressee(ev))
+	stream.SetSelfDrive(h.cfg.SelfDrive)
+	if err := stream.Append(ctx, toMrkdwn(text)); err != nil {
+		return err
+	}
+	return stream.Close(ctx, "")
+}
+
+// PostTo implements command.Poster: the broker's out-of-band posts (a
+// login that finished in the background, a login hint) go into the
+// thread convID names. convID is a conversation id or a broker token
+// (see tokenOf).
+func (h *Handler) PostTo(convID, text string) error {
+	conv, _ := resolveToken(convID)
+	key := parseKey(conv)
+	ctx := context.Background()
+	stream := slackproto.NewPostStreamer(h.cfg.API, key.ChannelID, key.ThreadTS)
+	if _, dm := h.dms.Load(key.ChannelID); !dm {
+		stream.SetAddressee(key.UserID)
+	}
 	stream.SetSelfDrive(h.cfg.SelfDrive)
 	if err := stream.Append(ctx, toMrkdwn(text)); err != nil {
 		return err
