@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Two new threads in one channel starting at once (e.g. catch-up after a disconnect) could fail one of them with "mkdir thread cwd: mkdirat threads/<channel>: file exists" — `os.Root.MkdirAll` races on a missing parent. The create now retries. This was the cause of the v0.21.0 / v0.21.1 release-build failures. acp-kit v0.54.2 has the same fix for its state dirs.
+
 ## [0.21.1] - 2026-12-07
 
 ### Fixed

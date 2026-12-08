@@ -352,10 +352,28 @@ func (r *Router) cwdFor(key ConvKey) (string, error) {
 		return "", err
 	}
 	rel := key.relDir()
-	if err := r.root.MkdirAll(rel, 0o755); err != nil {
+	if err := mkdirAll(r.root, rel); err != nil {
 		return "", fmt.Errorf("mkdir thread cwd: %w", err)
 	}
 	return filepath.Join(r.stateDir, rel), nil
+}
+
+// mkdirAll is root.MkdirAll that tolerates a concurrent creator.
+// os.Root.MkdirAll fails with "file exists" when another goroutine
+// creates a missing parent between its check and its mkdir (two new
+// threads in one channel at once); the retry finds that parent made.
+// Each retry gets one level further, so depth bounds the loop.
+func mkdirAll(root interface {
+	MkdirAll(string, fs.FileMode) error
+}, rel string) error {
+	err := root.MkdirAll(rel, 0o755)
+	for range strings.Count(rel, "/") + 1 {
+		if !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		err = root.MkdirAll(rel, 0o755)
+	}
+	return err
 }
 
 // SessionKeyForCwd maps a per-thread working directory
