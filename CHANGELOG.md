@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Test: `TestCatchUpOneTurnPerThread` failed once in CI (the v0.21.0 release build). Its fake agent now gives each session its own id, as a real agent does, and the test logs debug output so a recurrence shows the cause.
+
 ## [0.21.0] - 2026-12-07
 
 ### Changed

@@ -10,6 +10,8 @@ import (
 	acp "github.com/coder/acp-go-sdk"
 	"github.com/slack-go/slack"
 
+	kitlog "github.com/kfet/acp-kit/log"
+
 	"github.com/kfet/slack-acp/internal/journal"
 	"github.com/kfet/slack-acp/internal/slackproto"
 )
@@ -103,7 +105,14 @@ func TestCatchUpCollapsesAThreadIntoOneTurn(t *testing.T) {
 // TestCatchUpOneTurnPerThread: two threads (and a DM) give one turn
 // each; a DM line carries no sender, as a live DM prompt carries none.
 func TestCatchUpOneTurnPerThread(t *testing.T) {
+	// Debug log on: a CI-only flake once lost thread b's turn; if it
+	// recurs, the turn's error is in the test output.
+	kitlog.SetEnabled(true)
+	t.Cleanup(func() { kitlog.SetEnabled(false) })
 	fa := newFakeAgent()
+	// One session id per conversation, as a real agent gives: the three
+	// turns run concurrently.
+	fa.sessionModels = []string{"p/a", "p/b", "p/c"}
 	pl := &promptLog{}
 	fa.promptHook = pl.hook
 	rs := newRichSlack(t)
