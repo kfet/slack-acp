@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-07
+
 ### Changed
 - acp-kit v0.50.0 → v0.54.1; `github.com/coder/acp-go-sdk` v0.13.5 → v0.20.0. `_meta` is now raw JSON (`acp.Meta`); the status-line parser gets it through a small adapter.
 - Login (kit v0.52.4–v0.53.0): the relay now gives the command broker an out-of-band poster, so a login that finishes in the background (device code, a browser on the agent host) is announced in the thread ("Signed in to …"). Whether a message during a pending login is a paste is decided by the agent (`_meta.auth.classify`), not the relay.
