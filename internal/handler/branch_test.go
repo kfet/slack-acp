@@ -51,6 +51,17 @@ func newBranchSlack(t *testing.T) *branchSlack {
 	t.Helper()
 	bs := &branchSlack{next: 100}
 	mux := http.NewServeMux()
+	mux.HandleFunc("/conversations.info", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		switch ch := r.FormValue("channel"); {
+		case ch == "CERR":
+			_, _ = w.Write([]byte(`{"ok":false,"error":"missing_scope"}`))
+		case strings.HasPrefix(ch, "D"):
+			_, _ = w.Write([]byte(`{"ok":true,"channel":{"id":"` + ch + `","is_im":true}}`))
+		default:
+			_, _ = w.Write([]byte(`{"ok":true,"channel":{"id":"` + ch + `","name":"general"}}`))
+		}
+	})
 	mux.HandleFunc("/chat.postMessage", func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 		bs.mu.Lock()

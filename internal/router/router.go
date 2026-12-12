@@ -142,6 +142,12 @@ type Agent interface {
 	// SetModel selects the model for one session. It backs `!model
 	// <id>`, applied lazily at the start of the next turn.
 	SetModel(ctx context.Context, sid acp.SessionId, modelID string) error
+	// SetTitle names one session (ACP session/set_title); the handler
+	// titles each session after its Slack thread. Gated on
+	// Caps().SessionTitle.
+	SetTitle(ctx context.Context, sid acp.SessionId, title string) (string, error)
+	// SessionTitle is the title the agent last reported for a session.
+	SessionTitle(sid acp.SessionId) (string, bool)
 }
 
 // Router owns the conv→session map and creates sessions on demand.

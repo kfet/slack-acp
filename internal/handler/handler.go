@@ -4,6 +4,7 @@
 package handler
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -142,6 +143,13 @@ type Handler struct {
 	// ij answers messages that arrive mid-turn from a session fork. Nil
 	// when interject is off.
 	ij *interject.Interjector
+
+	// titled maps a thread to its session last given a title (title.go);
+	// chanNames caches channel id → name for those titles.
+	titled    sync.Map
+	chanNames sync.Map
+	// titles tracks the turn-path retitles running in the background.
+	titles sync.WaitGroup
 }
 
 // New constructs a handler.
@@ -174,20 +182,28 @@ func New(cfg Config) *Handler {
 // transition without wall-clock polling; also useful for graceful
 // shutdown paths.
 func (h *Handler) WaitIdle(ctx context.Context) error {
-	// Branch work goes first: it may still start a turn. On cancel the
-	// waiter goroutine outlives the call until that work ends; it holds
-	// nothing.
+	// Branch work goes first: it may still start a turn. Titles go
+	// last: a turn may start one. On cancel a waiter goroutine outlives
+	// the call until that work ends; it holds nothing.
+	if err := waitGroup(ctx, &h.bg); err != nil {
+		return err
+	}
+	return cmp.Or(h.convo.Active().WaitIdle(ctx), waitGroup(ctx, &h.titles))
+}
+
+// waitGroup waits for wg or ctx, whichever ends first.
+func waitGroup(ctx context.Context, wg *sync.WaitGroup) error {
 	done := make(chan struct{})
 	go func() {
-		h.bg.Wait()
+		wg.Wait()
 		close(done)
 	}()
 	select {
 	case <-done:
+		return nil
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	return h.convo.Active().WaitIdle(ctx)
 }
 
 // SetAPI installs the Slack API client (used for posting/updating messages).
@@ -610,6 +626,10 @@ func (h *Handler) run(ctx context.Context, ev slackproto.Event, key router.ConvK
 	sess.Mu.Lock()
 	defer sess.Mu.Unlock()
 	h.cfg.Router.Touch(sess)
+	// In the background: it may read Slack, and a cosmetic title must
+	// not delay the turn.
+	sid, root := sess.SessionID, rootText(ev)
+	h.titles.Go(func() { h.syncTitle(lctx, sid, key, root) })
 	// A sticky `!model` choice is pushed to the session here, lazily and
 	// at most once per session, so a reset or GC'd session gets it too.
 	h.convo.ApplyModel(ctx, key.String(), sess.SessionID)

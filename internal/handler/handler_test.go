@@ -59,6 +59,34 @@ type fakeAgent struct {
 	redirects []string
 	// auth, when set, is the ACP auth/status the agent reports.
 	auth *client.AuthStatus
+	// titles records SetTitle per session; titleErr fails it.
+	titles   map[acp.SessionId]string
+	titleErr error
+}
+
+func (f *fakeAgent) SetTitle(_ context.Context, sid acp.SessionId, t string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.titleErr != nil {
+		return "", f.titleErr
+	}
+	if f.titles == nil {
+		f.titles = map[acp.SessionId]string{}
+	}
+	f.titles[sid] = t
+	return t, nil
+}
+
+func (f *fakeAgent) SessionTitle(sid acp.SessionId) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.titles[sid]
+	return t, ok
+}
+
+func (f *fakeAgent) titleOf(sid acp.SessionId) string {
+	t, _ := f.SessionTitle(sid)
+	return t
 }
 
 func (f *fakeAgent) SupportsAuthStatus() bool { return f.auth != nil }

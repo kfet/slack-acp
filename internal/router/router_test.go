@@ -195,6 +195,10 @@ func (f *fakeAgent) AvailableCommands() []client.CommandInfo { return nil }
 
 func (f *fakeAgent) SetModel(context.Context, acp.SessionId, string) error { return nil }
 func (f *fakeAgent) CurrentModel(acp.SessionId) (string, bool)             { return "", false }
+func (f *fakeAgent) SetTitle(_ context.Context, _ acp.SessionId, t string) (string, error) {
+	return t, nil
+}
+func (f *fakeAgent) SessionTitle(acp.SessionId) (string, bool) { return "", false }
 
 func TestForkTarget(t *testing.T) {
 	r, _ := newTestRouter(t)
