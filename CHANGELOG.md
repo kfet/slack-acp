@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-11
+
 ### Added
 - ACP `session/set_title`: each agent session is titled after its Slack thread (`#channel: thread root`, truncated) when it opens and when a branch forks it. Skipped when the agent lacks `sessionCapabilities.title`; a failure is logged, never fails a turn. acp-kit v0.55.0.
 
